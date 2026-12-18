@@ -20,10 +20,11 @@ const PROVIDERS = [
 ];
 const SLABEL = { ok: "Connected", limit: "Limit reached", invalid: "Key invalid", model: "Model name problem", error: "Error", untested: "Key added", none: "Not connected" };
 const defaults = () => ({
-  apiUrl: "http://localhost:8000", apiKey: "", project: "", useLocal: true,
+  apiUrl: "", apiKey: "", project: "", useLocal: true, v: 2,
   providers: Object.fromEntries(PROVIDERS.map((p) => [p.id, { on: true, model: "", baseUrl: "", keys: ["", "", "", "", ""] }])),
 });
-const loadSettings = (p) => { const s = read(p + "settings", {}), d = defaults(); return { ...d, ...s, providers: Object.fromEntries(PROVIDERS.map((x) => [x.id, { ...d.providers[x.id], ...(s.providers?.[x.id] || {}) }])) }; };
+// Older saves pointed at a Python backend on localhost:8000. The backend now runs on this site, so an empty URL means "this site".
+const loadSettings = (p) => { const s = read(p + "settings", {}), d = defaults(); if (s.v !== 2) { if (s.apiUrl === "http://localhost:8000") s.apiUrl = ""; s.v = 2; } return { ...d, ...s, providers: Object.fromEntries(PROVIDERS.map((x) => [x.id, { ...d.providers[x.id], ...(s.providers?.[x.id] || {}) }])) }; };
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "venv", ".venv", "__pycache__", ".next", ".cache", "coverage", ".idea", ".vscode"]);
 const BIN_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|tgz|tar|7z|rar|exe|dll|so|dylib|bin|mp3|wav|mp4|mov|avi|mkv|woff2?|ttf|otf|eot|pyc|class|jar|o|a|db|sqlite|psd|docx?|xlsx?|pptx?)$/i;
 const SECRET = /(^|\/)(\.env(\..*)?|[^/]*\.(pem|key|p12|pfx)|id_rsa[^/]*|\.npmrc)$/i;
@@ -202,7 +203,7 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
     const history = toApi([...chat.messages.filter((m) => !m.cmd && !m.error), { role: "user", content, files: attached, images: pics }].slice(-30), imgStore.current);
     while (history.length && history[0].role !== "user") history.shift();
     try {
-      const res = await fetch(`${settings.apiUrl}/api/chat`, {
+      const res = await fetch(`${settings.apiUrl.replace(/\/+$/, "")}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(settings.apiKey && { "X-API-Key": settings.apiKey }) },
         body: JSON.stringify({ messages: history, knowledge: kb.map((k) => k.text), project: settings.project, slots, use_local: settings.useLocal }),
@@ -212,7 +213,7 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
       setLastUsed(data.used); push({ role: "assistant", content: data.reply, used: data.used, failed: data.failed, notice: data.notice });
     } catch (e) {
       const down = e instanceof TypeError;
-      push({ role: "assistant", error: true, content: down ? "Cannot reach the backend. Start it with: uvicorn main:app --port 8000" : `Could not get an answer. ${e.message}` });
+      push({ role: "assistant", error: true, content: down ? `Cannot reach the backend${settings.apiUrl ? ` at ${settings.apiUrl}. Check the Backend URL in Settings, or clear it to use this site.` : ". Check your internet connection and try again."}` : `Could not get an answer. ${e.message}` });
     } finally { setBusy(false); }
   }
   const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
@@ -225,12 +226,12 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
     if (!key) return;
     setTests((t) => ({ ...t, [k]: { state: "busy" } }));
     try {
-      const res = await fetch(`${settings.apiUrl}/api/test`, { method: "POST", headers: hdr(), body: JSON.stringify({ provider: id, key, model: c.model.trim(), base_url: c.baseUrl.trim() || (pv.url || ""), label: `${pv.name} · key ${i + 1}` }) });
+      const res = await fetch(`${settings.apiUrl.replace(/\/+$/, "")}/api/test`, { method: "POST", headers: hdr(), body: JSON.stringify({ provider: id, key, model: c.model.trim(), base_url: c.baseUrl.trim() || (pv.url || ""), label: `${pv.name} · key ${i + 1}` }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.detail || res.status);
       setTests((t) => ({ ...t, [k]: { state: d.status, msg: d.message } }));
     } catch (e) {
-      setTests((t) => ({ ...t, [k]: { state: "error", msg: e instanceof TypeError ? "Backend is not running (uvicorn main:app --port 8000)" : e.message } }));
+      setTests((t) => ({ ...t, [k]: { state: "error", msg: e instanceof TypeError ? (settings.apiUrl ? `Cannot reach the backend at ${settings.apiUrl}` : "Cannot reach the backend") : e.message } }));
     }
   }
   const testAll = (id) => settings.providers[id].keys.forEach((k, i) => k.trim() && testKey(id, i));
@@ -369,9 +370,9 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
               </div>)}
               {tab === "project" && <div className="pane"><label>Project brief<textarea rows={9} placeholder="What is your project? Stack, goals, rules, current task… Every AI reads this before every answer, so a new key never starts from zero." value={settings.project} onChange={(e) => setSettings({ ...settings, project: e.target.value })} /></label></div>}
               {tab === "conn" && <div className="pane">
-                <label>Backend URL<input value={settings.apiUrl} onChange={(e) => setSettings({ ...settings, apiUrl: e.target.value })} /></label>
+                <label>Backend URL (leave empty to use this site)<input value={settings.apiUrl} placeholder="This site" onChange={(e) => setSettings({ ...settings, apiUrl: e.target.value })} /></label>
                 <label>Backend API key (optional)<input type="password" value={settings.apiKey} onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })} /></label>
-                <label className="row"><input type="checkbox" checked={settings.useLocal} onChange={(e) => setSettings({ ...settings, useLocal: e.target.checked })} /> Fall back to local Ollama when every key fails</label>
+                <label className="row"><input type="checkbox" checked={settings.useLocal} onChange={(e) => setSettings({ ...settings, useLocal: e.target.checked })} /> Fall back to the built-in AI when every key fails (no key needed, uses Netlify credits)</label>
               </div>}
               <p className="muted">Keys are stored in this browser and sent only to your own backend.</p>
               <button className="primary" onClick={() => setPanel(null)}>Done</button>
