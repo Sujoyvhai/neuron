@@ -226,3 +226,7 @@
 .lightbox button { position:absolute; top:max(14px,env(safe-area-inset-top)); right:14px; width:44px; height:44px; padding:0; display:grid; place-items:center; border-radius:50%; color:#fff; background:rgba(255,255,255,.14); }
 .lightbox button:hover { background:rgba(255,255,255,.26); }
 @media (max-width:560px) { .nx .tpic { width:60px; height:60px; } .nx .fcard b, .nx .fcard small { max-width:150px; } .nx .pic { width:104px; height:104px; } .nx .amenu { min-width:min(250px,calc(100vw - 40px)); } }
+
+.picker { display: inline-flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; background: var(--raise); border: 1px solid var(--line); border-radius: 999px; }
+.picker select { background: none; border: 0; padding: 8px 6px; font-weight: 700; color: var(--text); max-width: 52vw; cursor: pointer; }
+.picker select option { color: #111; }

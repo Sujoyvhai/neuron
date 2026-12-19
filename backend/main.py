@@ -58,6 +58,7 @@ class ChatIn(BaseModel):
     project: str = Field(default="", max_length=8000)
     slots: list[Slot] = Field(default_factory=list, max_length=25)
     use_local: bool = True
+    prefer_local: bool = False
 
 
 def clean_history(msgs: list[dict]) -> list[dict]:
@@ -259,6 +260,20 @@ def chat(body: ChatIn, x_api_key: str = Header(default="")):
     failed: list[str] = []   # short reasons, only keys that failed during THIS request
     details: list[str] = []  # full reasons, used if every provider fails
     now = time.time()
+    def local_reply():
+        try:
+            r = requests.post(f"{OLLAMA_URL}/api/chat", timeout=300,
+                              json={"model": LOCAL_MODEL, "stream": False, "messages": [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in msgs]})
+            r.raise_for_status()
+            return {"reply": r.json()["message"]["content"], "used": "Local model", "failed": failed, "notice": "Local model cannot see images." if any(m.get("images") for m in msgs) else ""}
+        except requests.RequestException:
+            details.append("Local model not running")
+            return None
+
+    if body.prefer_local and body.use_local:
+        out = local_reply()
+        if out:
+            return out
     ready = [s for s in body.slots if COOLDOWN.get(slot_id(s), 0) <= now]
     if not ready:  # everything is cooling down: try them all anyway
         ready = body.slots
@@ -275,14 +290,10 @@ def chat(body: ChatIn, x_api_key: str = Header(default="")):
             COOLDOWN[slot_id(s)] = time.time() + cooldown_for(e)
             failed.append(f"{label} ({short_reason(e)})")
             details.append(f"{label} ({err_detail(e, s.key)})")
-    if body.use_local:
-        try:
-            r = requests.post(f"{OLLAMA_URL}/api/chat", timeout=300,
-                              json={"model": LOCAL_MODEL, "stream": False, "messages": [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in msgs]})
-            r.raise_for_status()
-            return {"reply": r.json()["message"]["content"], "used": "Local model", "failed": failed, "notice": "Local model cannot see images." if any(m.get("images") for m in msgs) else ""}
-        except requests.RequestException:
-            details.append("Local model not running")
+    if body.use_local and not body.prefer_local:
+        out = local_reply()
+        if out:
+            return out
     if not details:
         raise HTTPException(status_code=502, detail="No key is set. Open Settings and add an API key.")
     if any(m.get("images") for m in msgs):

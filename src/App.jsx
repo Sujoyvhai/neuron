@@ -75,31 +75,74 @@ function ThemeBtn({ theme, toggle }) {
   return <button className="ghost" onClick={toggle}>{theme === "dark" ? "Light" : "Dark"}</button>;
 }
 
+const NAMES = ["Claude", "Gemini", "ChatGPT", "Copilot", "Venice.ai", "Nouron V1 (local)"];
+const STEPS = [
+  ["Teach", "Type /learn followed by a fact, a definition or a lesson. NEURON files it as your own knowledge, not as a verified fact."],
+  ["Ask", "Ask anything in Bengali or English. The answer starts from what you taught, and says so when it is unsure."],
+  ["Correct", "Facts change. Edit or delete any note and the next answer follows the new version."],
+];
+const FEATS = [
+  ["One memory for every AI", "Notes from /learn and /remember go to whichever AI is answering, so switching models never means starting over."],
+  ["Keeps going when a limit hits", "Add several API keys. NEURON uses one at a time and moves to the next when a key reaches its limit."],
+  ["You choose the model", "Pick Claude, Gemini, ChatGPT, Copilot, Venice.ai or your local model from the chat box, or leave it on Auto."],
+  ["Code, images and folders", "Attach a screenshot or a whole project folder. Secret files such as .env are never sent."],
+  ["Bengali and English", "Write in either language, or mix them. NEURON replies in the language you wrote in."],
+  ["You stay in control", "Edit, delete or back up everything it knows. Your notes stay in your browser."],
+];
+
 function Landing({ go, theme, toggleTheme }) {
   return (
-    <div className="landing">
-      <Network />
-      <header className="nav">
+    <div className="lp">
+      <div className="lp-bg"><Network /></div>
+      <header className="lp-nav">
         <div className="brand"><Logo /><span>NEURON AI</span></div>
-        <div className="nav-actions">
+        <nav className="lp-links" aria-label="Sections"><a href="#how">How it works</a><a href="#features">Features</a><a href="#models">Models</a></nav>
+        <div className="lp-act">
           <ThemeBtn theme={theme} toggle={toggleTheme} />
           <button className="ghost" onClick={() => go("login")}>Log in</button>
           <button className="primary" onClick={() => go("signup")}>Sign up</button>
         </div>
       </header>
-      <section className="hero">
-        <h1>An AI that learns<br />what you teach it.</h1>
-        <p>NEURON AI runs on your own computer. Teach it a lesson once, correct it any time, and it answers from what you gave it in Bengali or English.</p>
-        <div className="hero-actions">
-          <button className="primary big" onClick={() => go("signup")}>Create free account</button>
-          <button className="ghost big" onClick={() => go("login")}>I already have an account</button>
+      <section className="lp-hero">
+        <div className="lp-copy">
+          <h1>Teach it once.<br />It remembers for good.</h1>
+          <p>NEURON AI is a personal assistant that learns from you. Add a lesson with /learn, correct it when things change, and every answer in Bengali or English starts from what you taught.</p>
+          <div className="lp-cta">
+            <button className="primary big" onClick={() => go("signup")}>Create free account</button>
+            <button className="ghost big" onClick={() => go("login")}>Log in</button>
+          </div>
+          <small className="muted">Free to start. Works with your own keys for Claude, Gemini, ChatGPT, Copilot and Venice.ai, or a local model.</small>
+        </div>
+        <div className="demo" role="img" aria-label="Example: teaching NEURON a fact, then asking about it">
+          <div className="demo-bar"><i />NEURON AI</div>
+          <div className="dm u">/learn Networking lets devices share resources and communicate.</div>
+          <div className="dm a">Saved. Every AI will see this from now on.</div>
+          <div className="dm u">Explain networking</div>
+          <div className="dm a">From what you taught me: networking lets devices share resources and communicate.</div>
+          <div className="dm-meta">via Gemini · key 1 · switched after Claude (limit reached)</div>
         </div>
       </section>
-      <section className="points">
-        <div><h3>You teach it</h3><p>Add lessons, notes and definitions with /learn. It never treats a guess as a fact.</p></div>
-        <div><h3>It remembers</h3><p>Everything is stored permanently, so tomorrow's answer uses today's lesson.</p></div>
-        <div><h3>You stay in control</h3><p>Edit, correct or delete any memory. Your data stays on your machine.</p></div>
+      <section id="how" className="lp-sec">
+        <h2>How it works</h2>
+        <ol className="steps">{STEPS.map(([t, d]) => <li key={t}><b>{t}</b><p>{d}</p></li>)}</ol>
       </section>
+      <section id="features" className="lp-sec">
+        <h2>Built to keep going</h2>
+        <dl className="feat">{FEATS.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
+      </section>
+      <section id="models" className="lp-sec lp-models">
+        <h2>Bring your own AI</h2>
+        <p>Connect the providers you already use. NEURON shows every connected model in the chat box, answers with one at a time, and passes the chat to the next when a limit is reached.</p>
+        <div className="pills">{NAMES.map((n) => <span key={n}>{n}</span>)}</div>
+      </section>
+      <section className="lp-final">
+        <h2>Your assistant is only as good as what you teach it.</h2>
+        <button className="primary big" onClick={() => go("signup")}>Start teaching</button>
+      </section>
+      <footer className="lp-foot">
+        <div className="brand"><Logo size={24} /><span>NEURON AI</span></div>
+        <small>Your notes stay in your browser. API keys go only to your own backend.</small>
+      </footer>
     </div>
   );
 }
@@ -107,8 +150,10 @@ function Landing({ go, theme, toggleTheme }) {
 function Auth({ mode, setMode, onDone, onBack, theme, toggleTheme }) {
   const [f, setF] = useState({ name: "", email: "", password: "" });
   const [err, setErr] = useState("");
+  const [show, setShow] = useState(false);
   const signup = mode === "signup";
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const swap = (m) => { setErr(""); setMode(m); };
   async function submit(e) {
     e.preventDefault(); setErr("");
     const email = f.email.trim().toLowerCase();
@@ -127,27 +172,35 @@ function Auth({ mode, setMode, onDone, onBack, theme, toggleTheme }) {
     }
   }
   return (
-    <div className="auth">
-      <div className="auth-side">
+    <div className="au">
+      <aside className="au-art">
+        <Network />
         <button className="brand link" onClick={onBack}><Logo /><span>NEURON AI</span></button>
-        <h2>Your assistant gets smarter every time you teach it.</h2>
-        <ThemeBtn theme={theme} toggle={toggleTheme} />
-      </div>
-      <form className="auth-form" onSubmit={submit} noValidate>
-        <h1>{signup ? "Create your account" : "Welcome back"}</h1>
-        {signup && <label>Name<input value={f.name} onChange={set("name")} autoComplete="name" /></label>}
-        <label>Email<input type="email" value={f.email} onChange={set("email")} autoComplete="email" /></label>
-        <label>Password<input type="password" value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} /></label>
-        {err && <div className="error" role="alert">{err}</div>}
-        <button className="primary big" type="submit">{signup ? "Sign up" : "Log in"}</button>
-        <p className="switch">
-          {signup ? "Already have an account?" : "New to NEURON AI?"}{" "}
-          <button type="button" className="textbtn" onClick={() => { setErr(""); setMode(signup ? "login" : "signup"); }}>
-            {signup ? "Log in" : "Sign up"}
-          </button>
-        </p>
-        <p className="muted">Demo accounts are saved in this browser only. Real accounts arrive with the backend.</p>
-      </form>
+        <div className="au-copy">
+          <h2>{signup ? "Start teaching your own AI." : "Pick up where you left off."}</h2>
+          <ul>
+            <li>Your lessons and notes stay saved in this browser.</li>
+            <li>Add several API keys. When one reaches its limit, the next continues the chat.</li>
+            <li>Ask in Bengali or English. Attach code, images or a whole folder.</li>
+          </ul>
+        </div>
+        <small className="muted">Accounts on this site are demo accounts stored in this browser only.</small>
+      </aside>
+      <main className="au-main">
+        <div className="au-top"><button className="ghost" onClick={onBack}>Back to home</button><ThemeBtn theme={theme} toggle={toggleTheme} /></div>
+        <form className="au-card" onSubmit={submit} noValidate>
+          <div className="seg"><button type="button" className={!signup ? "on" : ""} onClick={() => swap("login")}>Log in</button><button type="button" className={signup ? "on" : ""} onClick={() => swap("signup")}>Sign up</button></div>
+          <h1>{signup ? "Create your account" : "Welcome back"}</h1>
+          <p className="muted">{signup ? "It takes about ten seconds. No card needed." : "Log in to open your chats and knowledge."}</p>
+          {signup && <label>Name<input value={f.name} onChange={set("name")} autoComplete="name" /></label>}
+          <label>Email<input type="email" value={f.email} onChange={set("email")} autoComplete="email" /></label>
+          <label>Password
+            <span className="pw"><input type={show ? "text" : "password"} value={f.password} onChange={set("password")} autoComplete={signup ? "new-password" : "current-password"} /><button type="button" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button></span>
+          </label>
+          {err && <div className="error" role="alert">{err}</div>}
+          <button className="primary big" type="submit">{signup ? "Create account" : "Log in"}</button>
+        </form>
+      </main>
     </div>
   );
 }

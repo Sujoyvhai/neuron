@@ -1,37 +1,6 @@
-
-# Python
-.venv/
-venv/
-__pycache__/
-*.pyc
-
-# Node
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-
-# Build
-dist/
-build/
-
-# Secrets
-.env
-.env.*
-!.env.example
-
-# IDE
-.vscode/
-.idea/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs and cache
+node_modules
+dist
+backend/venv
+backend/.env
+backend/__pycache__
 *.log
-.cache/
-# Nested Python environments
-**/venv/
-**/.venv/
-**/__pycache__/
-*.py[cod]

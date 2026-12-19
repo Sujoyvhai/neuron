@@ -96,6 +96,7 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
   const [q, setQ] = useState("");
   const [edit, setEdit] = useState(null);
   const [lastUsed, setLastUsed] = useState("Auto");
+  const [choice, setChoice] = useState(() => read(p + "pick", "auto"));
   const [tests, setTests] = useState({});
   const [files, setFiles] = useState([]);
   const [note, setNote] = useState("");
@@ -110,6 +111,8 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
   const chat = chats.find((c) => c.id === activeId) || chats[0];
 
   useEffect(() => { setWarn(![write(p + "chats", chats), write(p + "active", chat.id), write(p + "settings", settings), write(p + "kb", kb)].every(Boolean)); }, [chats, chat.id, settings, kb]);
+  useEffect(() => { write(p + "pick", choice); }, [choice]);
+  useEffect(() => { navigator.storage?.persist?.(); }, []);
   useEffect(() => { if (!lightbox) return; const h = (e) => e.key === "Escape" && setLightbox(null); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [lightbox]);
   useEffect(() => { if (!attach) return; const h = () => setAttach(false); window.addEventListener("click", h); return () => window.removeEventListener("click", h); }, [attach]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chat.messages.length, busy]);
@@ -121,6 +124,10 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
     return ["Today", "Last 7 days", "Older"].filter((k) => g[k]).map((k) => [k, g[k]]);
   }, [chats, q]);
   const slots = useMemo(() => PROVIDERS.flatMap((pv) => { const c = settings.providers[pv.id]; return !c.on ? [] : c.keys.map((k, i) => ({ k, i })).filter((x) => x.k.trim()).map((x) => ({ provider: pv.id, key: x.k.trim(), model: c.model.trim(), base_url: c.baseUrl.trim() || (pv.url || ""), label: `${pv.name} · key ${x.i + 1}` })); }), [settings]);
+
+  const okModel = (m) => m && !/^(AIza|sk-|ghp_|github_pat_|gsk_)/.test(m) && /^[A-Za-z0-9._:/-]+$/.test(m);
+  const choices = useMemo(() => PROVIDERS.filter((pv) => slots.some((s) => s.provider === pv.id)).map((pv) => { const m = settings.providers[pv.id].model.trim(); return { id: pv.id, label: `${pv.name} · ${okModel(m) ? m : pv.model}` }; }), [slots, settings]);
+  const ordered = useMemo(() => (choice === "auto" || choice === "local" ? slots : [...slots.filter((s) => s.provider === choice), ...slots.filter((s) => s.provider !== choice)]), [slots, choice]);
 
   const push = (msg) => setChats((cs) => cs.map((c) => c.id !== chat.id ? c : { ...c, title: c.title === "New chat" && msg.role === "user" && !msg.cmd ? msg.content.slice(0, 34) : c.title, messages: [...c.messages, msg] }));
   const startChat = () => { const c = newChat(); setChats([c, ...chats]); setActiveId(c.id); setMenu(false); };
@@ -205,7 +212,7 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
       const res = await fetch(`${settings.apiUrl}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(settings.apiKey && { "X-API-Key": settings.apiKey }) },
-        body: JSON.stringify({ messages: history, knowledge: kb.map((k) => k.text), project: settings.project, slots, use_local: settings.useLocal }),
+        body: JSON.stringify({ messages: history, knowledge: kb.map((k) => k.text), project: settings.project, slots: ordered, use_local: settings.useLocal, prefer_local: choice === "local" }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || res.status);
@@ -239,6 +246,20 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
     if (!c.keys.some((k) => k.trim())) return "none";
     if (res.includes("ok")) return "ok";
     return res[0] || "untested";
+  };
+  const backup = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ kb, project: settings.project }, null, 2)], { type: "application/json" }));
+    Object.assign(document.createElement("a"), { href: url, download: "neuron-knowledge.json" }).click();
+  };
+  const restore = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text()), items = Array.isArray(d) ? d : d.kb;
+      if (!Array.isArray(items)) throw new Error("bad");
+      const have = new Set(kb.map((k) => k.text));
+      const add = items.filter((k) => k && typeof k.text === "string" && k.text.trim() && !have.has(k.text)).map((k) => ({ id: uid(), kind: k.kind || "learned", text: k.text.slice(0, 2000), date: k.date || new Date().toLocaleDateString() }));
+      setKb([...add, ...kb]); window.alert(`Restored ${add.length} item${add.length === 1 ? "" : "s"}.`);
+    } catch { window.alert("This file is not a NEURON knowledge backup."); }
   };
   const cur = PROVIDERS.find((x) => x.id === tab), cfg = settings.providers[tab];
 
@@ -276,8 +297,13 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
         {drag && <div className="dropzone"><div><span className="dzicon"><Icon n="upload" size={30} /></span><b>Drop to attach</b><small>Images, code files or a whole folder</small></div></div>}
         <header className="top">
           <button className="ghost burger" onClick={() => setMenu(!menu)} aria-label="Menu">☰</button>
-          <span className="badge"><i className="live" />{lastUsed}</span>
-          <span className="keys">{slots.length} key{slots.length === 1 ? "" : "s"} ready</span>
+          <label className="picker"><i className="live" />
+            <select value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Choose AI model">
+              <option value="auto">Auto (first available)</option>
+              {choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              {settings.useLocal && <option value="local">Nouron V1 (local)</option>}
+            </select></label>
+          <span className="keys">{lastUsed !== "Auto" && `answered by ${lastUsed} · `}{slots.length} key{slots.length === 1 ? "" : "s"} ready</span>
           <span className="sp" />
           <button className="ghost" onClick={toggleTheme}>{theme === "dark" ? "Light" : "Dark"}</button>
           <button className="ghost" onClick={clearChat}>Clear</button>
@@ -377,11 +403,16 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
               <button className="primary" onClick={() => setPanel(null)}>Done</button>
             </>) : (<>
               <h2>Knowledge and memory</h2>
+              <p className="muted">Saved automatically in this browser, even after you log out. Download a backup to keep a copy or move to another device.</p>
               {kb.length === 0 && <p className="muted">Nothing saved yet. Use /learn or /remember.</p>}
               <ul className="kb">{kb.map((k) => (
                 <li key={k.id}><div><b>{k.kind}</b> <span className="muted">{k.date}</span><p>{k.text}</p></div>
                   <button className="ghost" onClick={() => window.confirm("Delete this item?") && setKb(kb.filter((x) => x.id !== k.id))}>Delete</button></li>))}</ul>
-              <button className="ghost" onClick={() => setPanel(null)}>Close</button>
+              <div className="pbtns">
+                <button className="ghost" onClick={backup} disabled={!kb.length}>Download backup</button>
+                <label className="ghost linkbtn" style={{ cursor: "pointer" }}>Restore backup<input className="vh" type="file" accept="application/json,.json" onChange={restore} /></label>
+                <button className="ghost" onClick={() => setPanel(null)}>Close</button>
+              </div>
             </>)}
           </div>
         </div>)}
