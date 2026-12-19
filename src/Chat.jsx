@@ -19,11 +19,16 @@ const PROVIDERS = [
   { id: "venice", name: "Venice.ai", model: "llama-3.3-70b", url: false, link: "https://venice.ai/settings/api", hint: "Venice API key." },
 ];
 const SLABEL = { ok: "Connected", limit: "Limit reached", invalid: "Key invalid", model: "Model name problem", error: "Error", untested: "Key added", none: "Not connected" };
+// On the hosted site the API runs on the same domain (Netlify Function), so the URL stays empty.
+// During local development (npm run dev) it defaults to the Python backend on port 8000.
+const OLD_API = "http://localhost:8000";
+const LOCAL = typeof location !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const backendHelp = (url) => (url ? `Cannot reach the backend at ${url}. If it runs on your computer, start it with: uvicorn main:app --port 8000` : "Cannot reach the NEURON server. Check your internet connection and try again.");
 const defaults = () => ({
-  apiUrl: "http://localhost:8000", apiKey: "", project: "", useLocal: true,
+  apiUrl: LOCAL ? OLD_API : "", apiKey: "", project: "", useLocal: true,
   providers: Object.fromEntries(PROVIDERS.map((p) => [p.id, { on: true, model: "", baseUrl: "", keys: ["", "", "", "", ""] }])),
 });
-const loadSettings = (p) => { const s = read(p + "settings", {}), d = defaults(); return { ...d, ...s, providers: Object.fromEntries(PROVIDERS.map((x) => [x.id, { ...d.providers[x.id], ...(s.providers?.[x.id] || {}) }])) }; };
+const loadSettings = (p) => { const s = read(p + "settings", {}), d = defaults(); if (!LOCAL && s.apiUrl === OLD_API) s.apiUrl = ""; return { ...d, ...s, providers: Object.fromEntries(PROVIDERS.map((x) => [x.id, { ...d.providers[x.id], ...(s.providers?.[x.id] || {}) }])) }; };
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "venv", ".venv", "__pycache__", ".next", ".cache", "coverage", ".idea", ".vscode"]);
 const BIN_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|tgz|tar|7z|rar|exe|dll|so|dylib|bin|mp3|wav|mp4|mov|avi|mkv|woff2?|ttf|otf|eot|pyc|class|jar|o|a|db|sqlite|psd|docx?|xlsx?|pptx?)$/i;
 const SECRET = /(^|\/)(\.env(\..*)?|[^/]*\.(pem|key|p12|pfx)|id_rsa[^/]*|\.npmrc)$/i;
@@ -219,7 +224,7 @@ export default function Chat({ user, theme, toggleTheme, onLogout }) {
       setLastUsed(data.used); push({ role: "assistant", content: data.reply, used: data.used, failed: data.failed, notice: data.notice });
     } catch (e) {
       const down = e instanceof TypeError;
-      push({ role: "assistant", error: true, content: down ? "Cannot reach the backend. Start it with: uvicorn main:app --port 8000" : `Could not get an answer. ${e.message}` });
+      push({ role: "assistant", error: true, content: down ? backendHelp(settings.apiUrl) : `Could not get an answer. ${e.message}` });
     } finally { setBusy(false); }
   }
   const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
@@ -237,7 +242,7 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
       if (!res.ok) throw new Error(d.detail || res.status);
       setTests((t) => ({ ...t, [k]: { state: d.status, msg: d.message } }));
     } catch (e) {
-      setTests((t) => ({ ...t, [k]: { state: "error", msg: e instanceof TypeError ? "Backend is not running (uvicorn main:app --port 8000)" : e.message } }));
+      setTests((t) => ({ ...t, [k]: { state: "error", msg: e instanceof TypeError ? backendHelp(settings.apiUrl) : e.message } }));
     }
   }
   const testAll = (id) => settings.providers[id].keys.forEach((k, i) => k.trim() && testKey(id, i));
@@ -395,11 +400,11 @@ const setKey = (id, i, v) => { setProv(id, { keys: settings.providers[id].keys.m
               </div>)}
               {tab === "project" && <div className="pane"><label>Project brief<textarea rows={9} placeholder="What is your project? Stack, goals, rules, current task… Every AI reads this before every answer, so a new key never starts from zero." value={settings.project} onChange={(e) => setSettings({ ...settings, project: e.target.value })} /></label></div>}
               {tab === "conn" && <div className="pane">
-                <label>Backend URL<input value={settings.apiUrl} onChange={(e) => setSettings({ ...settings, apiUrl: e.target.value })} /></label>
+                <label>Backend URL<input value={settings.apiUrl} placeholder="Empty = this site" onChange={(e) => setSettings({ ...settings, apiUrl: e.target.value.trim().replace(/\/+$/, "") })} /></label>
                 <label>Backend API key (optional)<input type="password" value={settings.apiKey} onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })} /></label>
-                <label className="row"><input type="checkbox" checked={settings.useLocal} onChange={(e) => setSettings({ ...settings, useLocal: e.target.checked })} /> Fall back to local Ollama when every key fails</label>
+                <label className="row"><input type="checkbox" checked={settings.useLocal} onChange={(e) => setSettings({ ...settings, useLocal: e.target.checked })} /> Fall back to local Ollama when every key fails (only when the backend runs on your computer)</label>
               </div>}
-              <p className="muted">Keys are stored in this browser and sent only to your own backend.</p>
+              <p className="muted">Keys are stored in this browser and sent only to your NEURON backend, which passes them to the provider you chose.</p>
               <button className="primary" onClick={() => setPanel(null)}>Done</button>
             </>) : (<>
               <h2>Knowledge and memory</h2>
