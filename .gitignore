@@ -4,3 +4,6 @@ backend/venv
 backend/.env
 backend/__pycache__
 *.log
+
+# Local Netlify folder
+.netlify
